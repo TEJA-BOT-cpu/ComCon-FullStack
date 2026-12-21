@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: comcon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ComCon
+      POSTGRES_USER: ${DB_USERNAME:-comcon}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-comcon_dev_password}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - comcon_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d ComCon"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  comcon_pgdata:
