@@ -664,4 +664,41 @@ class ComConAcceptanceTests {
         mockMvc.perform(get(search).param("size", "101")).andExpect(status().isBadRequest());
         mockMvc.perform(get(search).param("employmentType", "INVALID")).andExpect(status().isBadRequest());
     }
+
+    @Test
+    void placementAnalyticsIsPublicAndReflectsRealPlacementData() throws Exception {
+        String analytics = "/api/companies/placement-analytics";
+        mockMvc.perform(get(analytics))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.summary.driveCount").value(0))
+            .andExpect(jsonPath("$.summary.selectedCount").value(org.hamcrest.Matchers.nullValue()));
+        mockMvc.perform(post("/api/companies/" + seededCompany.getId() + "/placement-drives")
+                .session(sessionFor(adminA)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(get(analytics).param("placementYear", "2026"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.placementYear").value(2026))
+            .andExpect(jsonPath("$.summary.companyCount").value(1))
+            .andExpect(jsonPath("$.summary.driveCount").value(1))
+            .andExpect(jsonPath("$.summary.roleCount").value(2))
+            .andExpect(jsonPath("$.summary.reportedOutcomeRoles").value(1))
+            .andExpect(jsonPath("$.summary.appliedCount").value(100))
+            .andExpect(jsonPath("$.summary.selectedCount").value(10))
+            .andExpect(jsonPath("$.summary.selectionRatePercent").value(10))
+            .andExpect(jsonPath("$.summary.reportedCtcRoles").value(1))
+            .andExpect(jsonPath("$.summary.averageCtcInr").value(1200000))
+            .andExpect(jsonPath("$.yearlyTrends.length()").value(1))
+            .andExpect(jsonPath("$.companies[0].companyName").value("Acme Engineering"))
+            .andExpect(jsonPath("$.topSkills.length()").value(2));
+        mockMvc.perform(get(analytics).param("placementYear", "2027").session(sessionFor(userB)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.summary.roleCount").value(0))
+            .andExpect(jsonPath("$.summary.selectedCount").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.yearlyTrends.length()").value(1));
+        mockMvc.perform(get(analytics).param("placementYear", "1899"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(get(analytics).param("placementYear", "invalid"))
+            .andExpect(status().isBadRequest());
+    }
 }

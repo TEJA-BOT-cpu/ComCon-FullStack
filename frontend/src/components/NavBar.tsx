@@ -70,6 +70,7 @@ export function NavBar() {
   const navLinks = [
     { href: "/", label: "Home" },
     { href: "/companies", label: "Companies" },
+    { href: "/analytics", label: "Analytics" },
     { href: "/#placement-prep", label: "Placement Prep" },
   ];
 
@@ -94,7 +95,7 @@ export function NavBar() {
         </Link>
 
         {/* Desktop Nav */}
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {navLinks.map((item) => {
             const active =
               item.href === "/"
@@ -255,7 +256,7 @@ export function NavBar() {
             onClick={() => setMobileOpen((o) => !o)}
             aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] md:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] lg:hidden"
           >
             {mobileOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -270,7 +271,7 @@ export function NavBar() {
       {mobileOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 md:hidden"
+          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden"
         >
           <div className="flex flex-col gap-1">
             {navLinks.map((item) => (

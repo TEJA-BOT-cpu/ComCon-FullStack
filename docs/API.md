@@ -272,3 +272,45 @@ backlogs, additional requirements, skills and eligible branches. Unavailable
 numeric or text fields are null; unavailable lists are empty arrays. Results
 are ordered by placement year descending, company name, drive ID descending,
 role order and role ID. All filtering and pagination occur in the database.
+
+## Public placement analytics
+
+`GET /api/companies/placement-analytics` is a public read-only aggregate endpoint.
+Optionally provide `placementYear=2027` (1990–2100 inclusive); omit the parameter
+for all years. Invalid values return HTTP 400. It does not expose student identities
+or individual user records.
+
+The response has the following fields:
+
+- `placementYear`: selected year or null for all years.
+- `summary`: the aggregate for that selection (see below).
+- `yearlyTrends`: every published year, ascending, with its own summary. This
+  retains historical context even when the main selection is one year.
+- `companies`: at most ten companies with structured drives in the selection,
+  each containing `companyId`, `companyName`, `industry` and a summary. Ordered by
+  reported selections descending, companies with no reported outcomes last, then
+  number of roles descending and company name/ID.
+- `topSkills`: at most ten distinct normalized skill names with `skill` and
+  `roleCount` (number of distinct roles requesting that skill), ordered by role
+  count descending then normalized skill name. Case and leading/trailing spaces
+  are ignored for grouping.
+
+Each summary contains:
+
+| Field | Meaning |
+| --- | --- |
+| `companyCount` | Distinct companies with structured drives, not all legacy profiles |
+| `driveCount`, `roleCount` | Published drives and roles |
+| `reportedOutcomeRoles` | Roles with a placement record |
+| `appliedCount`, `shortlistedCount`, `selectedCount` | Sums across reported role outcomes; null if no records |
+| `selectionRatePercent` | Reported selections divided by reported applications × 100, rounded to two decimals; null if no applications |
+| `reportedCtcRoles` | Roles with disclosed annual CTC, including explicit zero |
+| `minimumCtcInr`, `averageCtcInr`, `maximumCtcInr` | Annual CTC in INR; average is unweighted per disclosed role, rounded to two decimals; null if no disclosed CTC |
+
+These are **role-based aggregates**, not unique student counts, college-wide
+placement rates, or student-weighted salary statistics. A student may have
+applied to multiple roles or drives. Unknown values are not interpreted as zero;
+an explicitly recorded zero remains zero. Monthly stipends, bonuses, eligibility,
+skills and recruitment-round joins do not multiply CTC or outcome totals.
+The endpoint includes historical and future published drives and uses existing
+V2 tables without changing the database schema.
