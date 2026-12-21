@@ -31,6 +31,7 @@ import { Company } from "@/types/company";
 import { resolveCompanyLogo } from "@/lib/companyLogo";
 import { PlacementDrive, PlacementProfile } from "@/types/placement";
 import { PlacementDetails } from "./PlacementDetails";
+import { CompanyBookmarkButton } from "./CompanyBookmarkButton";
 import { AlumniExperienceForm } from "./AlumniExperienceForm";
 import { EmptyState } from "./ErrorState";
 import { useToast } from "./ToastProvider";
@@ -150,6 +151,8 @@ export function CompanyDetailsClient({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-start gap-2">
+          {!authLoading && user && <CompanyBookmarkButton key={`${user.id}-${company.id}`} companyId={company.id}/>}
           {company.website && (
             <a
               href={company.website}
@@ -161,6 +164,7 @@ export function CompanyDetailsClient({
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
             </a>
           )}
+          </div>
         </div>
 
         {/* Tab Bar */}

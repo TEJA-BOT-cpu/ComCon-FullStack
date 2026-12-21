@@ -121,6 +121,11 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      <section className="neu-card flex flex-wrap items-center justify-between gap-4 p-5">
+        <div><h2 className="text-lg font-bold">My placements</h2><p className="text-sm text-[var(--text-secondary)]">Manage your private academic profile, saved companies and eligibility recommendations.</p></div>
+        <Link href="/student" className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white">Open placement dashboard</Link>
+      </section>
+
       <section aria-labelledby="my-experiences-heading" className="space-y-4">
         <h2
           id="my-experiences-heading"

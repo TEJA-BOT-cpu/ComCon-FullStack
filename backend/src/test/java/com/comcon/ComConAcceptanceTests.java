@@ -91,6 +91,10 @@ class ComConAcceptanceTests {
         // Execute the real V3 migration for the separate JDBC-managed logo table.
         new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS company_logos");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V3__company_logos.sql")).execute(dataSource);
+        new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS saved_companies");
+        new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS student_skills");
+        new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS student_profiles");
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V4__student_personalization.sql")).execute(dataSource);
         alumniExperienceRepository.deleteAll();
         companyRepository.deleteAll();
         userRepository.deleteAll();
@@ -763,6 +767,52 @@ class ComConAcceptanceTests {
             .andExpect(status().isNoContent());
         mockMvc.perform(delete(path).session(admin).with(csrf())).andExpect(status().isNoContent());
         mockMvc.perform(get(path + "/logo")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void studentPersonalizationIsPrivateAndRequiresCsrf() throws Exception {
+        String path = "/api/student";
+        var student = sessionFor(userB);
+        var other = sessionFor(userC);
+        var admin = sessionFor(adminA);
+        String profile = """
+            {"branch":"CSE","graduationYear":2026,"cgpa":8.5,"activeBacklogs":0,"skills":["Java","java","React"]}
+            """;
+        mockMvc.perform(get(path + "/profile")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path + "/recommendations")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path + "/saved-companies")).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(path + "/profile").session(student).contentType(MediaType.APPLICATION_JSON).content(profile))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(put(path + "/profile").session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(profile))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.cgpa").value(8.5)).andExpect(jsonPath("$.skills.length()").value(2));
+        mockMvc.perform(get(path + "/profile").session(other)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.skills.length()").value(0)).andExpect(jsonPath("$.cgpa").isEmpty());
+        mockMvc.perform(get(path + "/profile").session(admin)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.skills.length()").value(0));
+
+        String saved = path + "/saved-companies/" + seededCompany.getId();
+        mockMvc.perform(put(saved).session(student)).andExpect(status().isForbidden());
+        mockMvc.perform(put(saved).session(student).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(put(saved).session(student).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(path + "/saved-companies").session(student)).andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get(saved).session(other)).andExpect(jsonPath("$.saved").value(false));
+        mockMvc.perform(delete(saved).session(other).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(saved).session(student)).andExpect(jsonPath("$.saved").value(true));
+
+        mockMvc.perform(post("/api/companies/" + seededCompany.getId() + "/placement-drives").session(admin).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY)).andExpect(status().isCreated());
+        mockMvc.perform(get(path + "/recommendations?placementYear=2026").session(student))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.meetsCriteriaCount").value(1))
+            .andExpect(jsonPath("$.items[0].eligibilityStatus").value("MEETS_LISTED_CRITERIA"))
+            .andExpect(jsonPath("$.items[0].skillMatchPercent").value(50));
+        mockMvc.perform(get(path + "/recommendations?placementYear=2026").session(other))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.meetsCriteriaCount").value(0))
+            .andExpect(jsonPath("$.reviewRequiredCount").value(2));
+        mockMvc.perform(delete(path + "/profile").session(student).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(path + "/profile").session(student)).andExpect(jsonPath("$.skills.length()").value(0));
+        mockMvc.perform(get(saved).session(student)).andExpect(jsonPath("$.saved").value(true));
+        mockMvc.perform(delete("/api/companies/" + seededCompany.getId()).session(admin).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(path + "/saved-companies").session(student)).andExpect(jsonPath("$.length()").value(0));
     }
 
 }

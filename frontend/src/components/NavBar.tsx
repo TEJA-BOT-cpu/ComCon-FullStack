@@ -53,7 +53,7 @@ export function NavBar() {
     setDropdownOpen(false);
     setMobileOpen(false);
     await logout();
-    if (pathname.startsWith("/admin") || pathname.startsWith("/profile")) {
+    if (pathname.startsWith("/admin") || pathname.startsWith("/profile") || pathname.startsWith("/student")) {
       router.replace("/");
     }
   };
@@ -207,6 +207,11 @@ export function NavBar() {
                     >
                       <UserIcon className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
                       My Profile
+                    </Link>
+                    <Link role="menuitem" href="/student" onClick={() => setDropdownOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]">
+                      <UserIcon className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true"/>
+                      My Placements
                     </Link>
 
                     {isAdmin && (
