@@ -77,7 +77,7 @@ public class SecurityConfig {
                 // Public read-only company and alumni experience browsing
                 .requestMatchers(HttpMethod.GET, "/api/companies", "/api/companies/**", "/api/industries").permitAll()
                 // Company creation, modification, deletion restricted strictly to ADMIN
-                .requestMatchers(HttpMethod.POST, "/api/companies").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/companies", "/api/companies/*/placement-drives").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/companies/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/companies/**").hasRole("ADMIN")
                 // Authenticated users can submit alumni experiences and view their own submissions

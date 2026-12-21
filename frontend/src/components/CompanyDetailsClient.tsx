@@ -28,6 +28,8 @@ import {
   CreateAlumniExperiencePayload,
 } from "@/types/alumni";
 import { Company } from "@/types/company";
+import { PlacementDrive, PlacementProfile } from "@/types/placement";
+import { PlacementDetails } from "./PlacementDetails";
 import { AlumniExperienceForm } from "./AlumniExperienceForm";
 import { EmptyState } from "./ErrorState";
 import { useToast } from "./ToastProvider";
@@ -35,13 +37,19 @@ import { useToast } from "./ToastProvider";
 interface CompanyDetailsClientProps {
   company: Company;
   initialExperiences: AlumniExperience[];
+  placementProfile?: PlacementProfile | null;
+  placementDrives?: PlacementDrive[];
+  placementError?: string | null;
 }
 
-type DetailTab = "overview" | "recruitment" | "preparation" | "alumni";
+type DetailTab = "overview" | "placements" | "recruitment" | "preparation" | "alumni";
 
 export function CompanyDetailsClient({
   company,
   initialExperiences,
+  placementProfile,
+  placementDrives = [],
+  placementError,
 }: CompanyDetailsClientProps) {
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
@@ -70,6 +78,7 @@ export function CompanyDetailsClient({
 
   const tabs: { id: DetailTab; label: string }[] = [
     { id: "overview", label: "Overview & Roles" },
+    { id: "placements", label: "Placement Drives" },
     { id: "recruitment", label: "Recruitment & Eligibility" },
     { id: "preparation", label: "Skills & Preparation" },
     { id: "alumni", label: `Alumni Experiences (${experiences.length})` },
@@ -210,6 +219,14 @@ export function CompanyDetailsClient({
             </section>
 
             <aside className="neu-card p-6 space-y-5">
+              {placementProfile && (placementProfile.foundedYear !== null || placementProfile.companySize || placementProfile.careersUrl) && (
+                <div className="space-y-3 border-b border-[var(--border-subtle)] pb-4">
+                  <h2 className="text-base font-bold">Company profile</h2>
+                  {placementProfile.foundedYear !== null && <p className="text-sm text-[var(--text-secondary)]">Founded: {placementProfile.foundedYear}</p>}
+                  {placementProfile.companySize && <p className="text-sm text-[var(--text-secondary)]">Company size: {placementProfile.companySize}</p>}
+                  {placementProfile.careersUrl && /^https?:\/\//i.test(placementProfile.careersUrl) && <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]" href={placementProfile.careersUrl} target="_blank" rel="noopener noreferrer">Careers page <ExternalLink size={15}/></a>}
+                </div>
+              )}
               <div>
                 <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text-primary)]">
                   <Wallet className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
@@ -239,6 +256,13 @@ export function CompanyDetailsClient({
               </div>
             </aside>
           </div>
+        )}
+
+        {activeTab === "placements" && (
+          <section aria-label="Placement drives" className="space-y-4">
+            <h2 className="text-xl font-bold">Placement drives by year</h2>
+            {placementError ? <p role="alert" className="neu-card p-4 text-sm text-[var(--text-secondary)]">Unable to load placement drives. Refresh the page to try again.</p> : <PlacementDetails drives={[...placementDrives].sort((a, b) => b.placementYear - a.placementYear)}/>}
+          </section>
         )}
 
         {activeTab === "recruitment" && (

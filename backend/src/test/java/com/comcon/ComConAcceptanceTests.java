@@ -16,6 +16,7 @@ import com.comcon.entity.Role;
 import com.comcon.entity.User;
 import com.comcon.repo.AlumniExperienceRepository;
 import com.comcon.repo.CompanyRepository;
+import com.comcon.repo.PlacementDriveRepository;
 import com.comcon.repo.UserRepository;
 import com.comcon.service.CustomOidcUserService;
 import java.time.Instant;
@@ -57,6 +58,9 @@ class ComConAcceptanceTests {
 
     @Autowired
     private AlumniExperienceRepository alumniExperienceRepository;
+
+    @Autowired
+    private PlacementDriveRepository placementDriveRepository;
 
     @Autowired
     private CustomOidcUserService customOidcUserService;
@@ -427,5 +431,154 @@ class ComConAcceptanceTests {
 
         mockMvc.perform(get("/api/auth/me").session(userBSession))
             .andExpect(status().isUnauthorized());
+    }
+
+    private static final String DRIVE_BODY = """
+        {
+          "placementYear": 2026,
+          "title": "Campus Recruitment",
+          "driveDate": "2026-03-15",
+          "roles": [
+            {
+              "title": "Software Engineer",
+              "employmentType": "FULL_TIME",
+              "location": "Hyderabad",
+              "annualCtcInr": 1200000,
+              "annualBaseSalaryInr": 900000,
+              "skills": ["Java", "SQL", "Java"],
+              "eligibility": {"branches": ["CSE", "ECE"], "minimumCgpa": 7.5, "graduationYear": 2026, "maxActiveBacklogs": 0},
+              "rounds": [
+                {"name": "Coding Assessment", "roundType": "CODING", "durationMinutes": 90},
+                {"name": "Technical Interview", "roundType": "TECHNICAL", "difficulty": "MEDIUM"}
+              ],
+              "placementRecord": {"appliedCount": 100, "shortlistedCount": 30, "selectedCount": 10}
+            },
+            {
+              "title": "Software Intern",
+              "employmentType": "INTERNSHIP",
+              "monthlyStipendInr": 25000
+            }
+          ]
+        }
+        """;
+
+    @Test
+    void placementDriveCrudIsAdminOnlyAndLegacyCompaniesRemainUsable() throws Exception {
+        String companyPath = "/api/companies/" + seededCompany.getId();
+        String drivePath = companyPath + "/placement-drives";
+        MockHttpSession admin = sessionFor(adminA);
+        MockHttpSession student = sessionFor(userB);
+
+        mockMvc.perform(get(drivePath)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(post(drivePath).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(drivePath).session(student).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(post(drivePath).session(admin)
+                .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isForbidden());
+
+        MvcResult result = mockMvc.perform(post(drivePath).session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.roles.length()").value(2))
+            .andExpect(jsonPath("$.roles[0].skills.length()").value(2))
+            .andExpect(jsonPath("$.roles[0].eligibility.minimumCgpa").value(7.5))
+            .andExpect(jsonPath("$.roles[0].rounds[1].roundNumber").value(2))
+            .andExpect(jsonPath("$.roles[0].placementRecord.selectedCount").value(10))
+            .andReturn();
+
+        long driveId = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+        String driveUrl = drivePath + "/" + driveId;
+        mockMvc.perform(get(drivePath)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(driveId));
+        mockMvc.perform(get(driveUrl)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.roles[0].annualCtcInr").value(1200000))
+            .andExpect(jsonPath("$.roles[1].monthlyStipendInr").value(25000));
+        mockMvc.perform(get(companyPath)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.jobRoles").value("Software Engineer, Site Reliability Engineer"));
+
+        // A drive ID cannot be used under a different company's URL.
+        Company other = new Company();
+        other.setName("Other company");
+        other.setIndustry("IT");
+        other.setHeadquarters("Pune");
+        other.setDescription("Other company");
+        long otherId = companyRepository.save(other).getId();
+        mockMvc.perform(get("/api/companies/" + otherId + "/placement-drives/" + driveId))
+            .andExpect(status().isNotFound());
+
+        String replacement = """
+            {"placementYear":2027,"title":"Updated drive","roles":[{"title":"Analyst","employmentType":"FULL_TIME"}]}
+            """;
+        mockMvc.perform(put(driveUrl).session(student).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(replacement))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(put(driveUrl).session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(replacement))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.roles.length()").value(1))
+            .andExpect(jsonPath("$.roles[0].title").value("Analyst"));
+        mockMvc.perform(get(driveUrl)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.placementYear").value(2027))
+            .andExpect(jsonPath("$.roles[0].rounds.length()").value(0));
+
+        mockMvc.perform(delete(driveUrl).session(student).with(csrf()))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(delete(driveUrl).session(admin).with(csrf()))
+            .andExpect(status().isNoContent());
+        mockMvc.perform(get(driveUrl)).andExpect(status().isNotFound());
+
+        // Deleting the original company continues to work when it owns a drive.
+        MvcResult second = mockMvc.perform(post(drivePath).session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isCreated()).andReturn();
+        long secondId = objectMapper.readTree(second.getResponse().getContentAsString()).get("id").asLong();
+        mockMvc.perform(delete(companyPath).session(admin).with(csrf())).andExpect(status().isNoContent());
+        assertThat(placementDriveRepository.existsById(secondId)).isFalse();
+    }
+
+    @Test
+    void placementValidationAndSupplementalProfilePreserveExistingData() throws Exception {
+        String path = "/api/companies/" + seededCompany.getId();
+        MockHttpSession admin = sessionFor(adminA);
+        String profile = """
+            {"foundedYear":2005,"companySize":"1000-5000","careersUrl":"https://example.com/careers"}
+            """;
+        mockMvc.perform(put(path + "/placement-profile").session(sessionFor(userB)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(profile))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(put(path + "/placement-profile").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(profile))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.foundedYear").value(2005));
+
+        // Old company edit requests do not overwrite the supplemental profile.
+        mockMvc.perform(put(path).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"name":"Acme Engineering","industry":"Cloud Software","headquarters":"Bengaluru","description":"Edited"}
+                    """))
+            .andExpect(status().isOk());
+        mockMvc.perform(get(path + "/placement-profile")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.careersUrl").value("https://example.com/careers"));
+
+        mockMvc.perform(put(path + "/placement-profile").session(admin).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"careersUrl\":\"javascript:alert(1)\"}"))
+            .andExpect(status().isBadRequest());
+
+        String drivePath = path + "/placement-drives";
+        for (String invalid : List.of(
+                DRIVE_BODY.replace("\"selectedCount\": 10", "\"selectedCount\": 99"),
+                DRIVE_BODY.replace("\"annualBaseSalaryInr\": 900000", "\"annualBaseSalaryInr\": 1500000"),
+                DRIVE_BODY.replace("\"minimumCgpa\": 7.5", "\"minimumCgpa\": 11"),
+                "{\"placementYear\":2026,\"title\":\"Empty\",\"roles\":[]}")) {
+            mockMvc.perform(post(drivePath).session(admin).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(invalid))
+                .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get(drivePath)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
     }
 }

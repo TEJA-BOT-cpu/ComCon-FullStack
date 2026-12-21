@@ -5,6 +5,8 @@ import { ErrorState } from "@/components/ErrorState";
 import { fetchCompanyExperiencesServer } from "@/services/alumniApi";
 import { fetchCompanyByIdServer } from "@/services/companyApi";
 
+import { fetchPlacementProfileServer, fetchPlacementDrivesServer } from "@/services/placementApi";
+
 export const dynamic = "force-dynamic";
 
 export default async function CompanyDetailsPage({
@@ -14,9 +16,11 @@ export default async function CompanyDetailsPage({
 }) {
   const { id } = await params;
 
-  const [companyRes, expRes] = await Promise.all([
+  const [companyRes, expRes, profileRes, drivesRes] = await Promise.all([
     fetchCompanyByIdServer(id),
     fetchCompanyExperiencesServer(id),
+    fetchPlacementProfileServer(id),
+    fetchPlacementDrivesServer(id),
   ]);
 
   if (companyRes.status === 404) {
@@ -53,6 +57,9 @@ export default async function CompanyDetailsPage({
     <CompanyDetailsClient
       company={companyRes.data}
       initialExperiences={expRes.data || []}
+      placementProfile={profileRes.data}
+      placementDrives={drivesRes.data || []}
+      placementError={drivesRes.error}
     />
   );
 }

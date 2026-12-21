@@ -49,6 +49,18 @@ public class Company {
     @Column(name = "salary_info", length = 255)
     private String salaryInfo;
 
+    @Column(name = "founded_year")
+    private Integer foundedYear;
+
+    @Column(name = "company_size", length = 100)
+    private String companySize;
+
+    @Column(name = "careers_url", length = 500)
+    private String careersUrl;
+
+    @OneToMany(mappedBy = "company", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    private List<PlacementDrive> placementDrives = new ArrayList<>();
+
     @Column(nullable = false)
     private boolean featured = false;
 
@@ -178,6 +190,15 @@ public class Company {
     public void setSalaryInfo(String salaryInfo) {
         this.salaryInfo = salaryInfo;
     }
+
+    public Integer getFoundedYear() { return foundedYear; }
+    public void setFoundedYear(Integer foundedYear) { this.foundedYear = foundedYear; }
+
+    public String getCompanySize() { return companySize; }
+    public void setCompanySize(String companySize) { this.companySize = companySize; }
+
+    public String getCareersUrl() { return careersUrl; }
+    public void setCareersUrl(String careersUrl) { this.careersUrl = careersUrl; }
 
     public boolean isFeatured() {
         return featured;
