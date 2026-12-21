@@ -46,9 +46,9 @@ function RoleDetails({ role }: { role: PlacementRoleRequest }) {
     {r && <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4"><h5 className="font-bold">Placement results</h5><Facts values={[["Applied", r.appliedCount], ["Shortlisted", r.shortlistedCount], ["Selected", r.selectedCount]]}/></div>}
   </section>;
 }
-export function PlacementDetails({ drives }: { drives: PlacementDriveRequest[] }) {
+export function PlacementDetails({ drives }: { drives: (PlacementDriveRequest & { id?: number })[] }) {
   if (!drives.length) return <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-5 text-sm text-[var(--text-secondary)]">No structured placement drives have been published yet.</p>;
-  return <div className="space-y-5">{drives.map((drive, i) => <article key={i} className="neu-card space-y-4 p-4 sm:p-6">
+  return <div className="space-y-5">{drives.map((drive, i) => <article key={drive.id ?? i} id={drive.id === undefined ? undefined : `drive-${drive.id}`} className="scroll-mt-24 neu-card space-y-4 p-4 sm:p-6">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-semibold text-[var(--accent)]">Placement year {drive.placementYear}</p><h3 className="mt-1 break-words text-xl font-bold">{drive.title}</h3>{drive.driveDate && <p className="mt-1 text-sm text-[var(--text-secondary)]">Drive date: {drive.driveDate}</p>}</div><span className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1.5 text-sm">{drive.roles.length} {drive.roles.length === 1 ? "role" : "roles"}</span></div>
     <Copy heading="Drive notes" value={drive.notes}/>{drive.roles.map((role, j) => <RoleDetails key={j} role={role}/>)}
   </article>)}</div>;

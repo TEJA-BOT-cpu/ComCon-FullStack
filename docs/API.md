@@ -224,3 +224,51 @@ Run the regression suite from backend with `mvnw.cmd test` on Windows. In additi
 to the original six acceptance tests, the V2 suite checks nested CRUD, legacy data
 compatibility, validation, CSRF, authorization and company ownership. The separate PlacementMigrationTests verifies V2 SQL
 against H2 PostgreSQL compatibility mode; actual PostgreSQL migration should also be verified locally.
+
+## Advanced placement role search
+
+`GET /api/companies/placement-search` (public, read-only)
+
+Returns a paginated list of **structured job roles**, not a list of companies. The
+existing `GET /api/companies` endpoint remains unchanged and still includes
+legacy companies without structured drives.
+
+All optional filters are ANDed on the **same role and its own placement drive**.
+Distinct matching roles at the same company are returned separately.
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Case-insensitive literal substring across company name, industry, HQ, drive title, role title, role location, and structured skills |
+| `industry` | Exact industry name, ignoring case |
+| `role`, `location` | Literal substring of role title or job location |
+| `placementYear` | Exact placement year (1990–2100) |
+| `employmentType` | FULL_TIME, INTERNSHIP, INTERNSHIP_WITH_PPO, CONTRACT, OTHER |
+| `minCtc`, `maxCtc` | Inclusive annual CTC bounds in INR, not lakhs; undisclosed CTC excluded when used |
+| `skills` | Comma-separated (maximum 20 distinct); all exact skill names, case-insensitive, on a single role |
+| `branch` | Exact recorded eligible branch name, ignoring case |
+| `cgpa` | Student CGPA (0–10); role minimum must be recorded and no greater |
+| `backlogs` | Student active backlog count; recorded role maximum must be at least this value |
+| `graduationYear` | Exact recorded graduation year (1990–2100) |
+| `percentage` | Student percentage (0–100); role minimum must be recorded and no greater |
+| `page`, `size` | Zero-based page (default 0); page size 1–100 (default 20) |
+
+Unknown/unpublished data is **not** treated as eligibility approval. When a
+corresponding criterion is supplied, roles with missing values are excluded.
+Eligibility filters check only entered structured requirements, not complete
+eligibility, recruitment status, or unstructured additional conditions. Past
+drives are included. Text filters are bound as parameters and literal keyword
+wildcards are escaped. Invalid/range-conflicting parameters return HTTP 400.
+
+Example:
+```text
+GET /api/companies/placement-search?placementYear=2027&minCtc=600000&skills=Java%2CSQL&branch=CSE&cgpa=8&backlogs=0
+```
+
+Response: `{ "items": [...], "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 }`.
+Each item contains company, drive and role identifiers and names, industry,
+headquarters, placement year/date, job location, employment type, annual CTC,
+monthly stipend, recorded minimum CGPA/percentage, graduation year, maximum
+backlogs, additional requirements, skills and eligible branches. Unavailable
+numeric or text fields are null; unavailable lists are empty arrays. Results
+are ordered by placement year descending, company name, drive ID descending,
+role order and role ID. All filtering and pagination occur in the database.

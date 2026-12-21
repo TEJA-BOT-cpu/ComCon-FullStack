@@ -581,4 +581,87 @@ class ComConAcceptanceTests {
         mockMvc.perform(get(drivePath)).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
     }
+
+    @Test
+    void placementSearchMatchesAllFiltersOnOneRoleAndOneDrive() throws Exception {
+        String path = "/api/companies/" + seededCompany.getId() + "/placement-drives";
+        mockMvc.perform(post(path).session(sessionFor(adminA)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DRIVE_BODY))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post(path).session(sessionFor(adminA)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"placementYear":2027,"title":"New Campus Drive","roles":[
+                      {"title":"Data Analyst","employmentType":"FULL_TIME","annualCtcInr":500000,
+                       "location":"Pune","skills":["Python","SQL"],
+                       "eligibility":{"branches":["IT"],"minimumCgpa":8,"maxActiveBacklogs":1,"graduationYear":2027,"minimumPercentage":70}}
+                    ]}
+                    """))
+            .andExpect(status().isCreated());
+
+        String search = "/api/companies/placement-search";
+        // Anonymous search, case-insensitive matching and multi-skill AND semantics.
+        mockMvc.perform(get(search).param("q", "acme").param("industry", "cloud software")
+                .param("placementYear", "2026").param("employmentType", "FULL_TIME")
+                .param("minCtc", "1000000").param("maxCtc", "1300000")
+                .param("skills", " java , SQL, Java ").param("branch", "cse")
+                .param("cgpa", "8").param("backlogs", "0").param("graduationYear", "2026")
+                .param("role", " engineer ").param("location", "hyder"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].roleTitle").value("Software Engineer"))
+            .andExpect(jsonPath("$.items[0].skills.length()").value(2))
+            .andExpect(jsonPath("$.items[0].eligibleBranches.length()").value(2))
+            .andExpect(jsonPath("$.items[0].annualCtcInr").value(1200000));
+
+        // An internship elsewhere in the same drive cannot satisfy the full-time role's CTC.
+        mockMvc.perform(get(search).param("employmentType", "INTERNSHIP").param("minCtc", "1000000"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        // One drive's year cannot satisfy a different drive's salary or skill.
+        mockMvc.perform(get(search).param("placementYear", "2027").param("skills", "Java"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get(search).param("skills", "Java,Python"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+
+        // Unknown criteria are excluded only when that field is filtered.
+        mockMvc.perform(get(search).param("employmentType", "INTERNSHIP"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].monthlyStipendInr").value(25000));
+        mockMvc.perform(get(search).param("employmentType", "INTERNSHIP").param("cgpa", "10"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get(search).param("cgpa", "7"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get(search).param("backlogs", "1").param("percentage", "75"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].roleTitle").value("Data Analyst"));
+
+        // One row per role regardless of skill/branch count; stable pagination.
+        mockMvc.perform(get(search).param("size", "1").param("page", "0"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3))
+            .andExpect(jsonPath("$.totalPages").value(3))
+            .andExpect(jsonPath("$.items[0].roleTitle").value("Data Analyst"));
+        mockMvc.perform(get(search).param("size", "1").param("page", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].roleTitle").value("Software Engineer"));
+        mockMvc.perform(get(search).param("size", "1").param("page", "3"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+
+        // Search punctuation is literal, not SQL syntax or wildcard input.
+        mockMvc.perform(get(search).param("q", "%"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get(search).param("q", "' OR 1=1 --"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void placementSearchRejectsInvalidFiltersAndPreservesLegacyDirectory() throws Exception {
+        String search = "/api/companies/placement-search";
+        mockMvc.perform(get(search)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get("/api/companies").param("q", "Acme"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get(search).param("minCtc", "900000").param("maxCtc", "100000"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(get(search).param("cgpa", "11")).andExpect(status().isBadRequest());
+        mockMvc.perform(get(search).param("backlogs", "-1")).andExpect(status().isBadRequest());
+        mockMvc.perform(get(search).param("placementYear", "1800")).andExpect(status().isBadRequest());
+        mockMvc.perform(get(search).param("size", "101")).andExpect(status().isBadRequest());
+        mockMvc.perform(get(search).param("employmentType", "INVALID")).andExpect(status().isBadRequest());
+    }
 }
