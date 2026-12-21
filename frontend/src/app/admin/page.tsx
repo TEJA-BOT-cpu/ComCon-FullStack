@@ -123,6 +123,10 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
+        <Link href="/analytics" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]">
+          View placement analytics
+        </Link>
+
         <Link
           href="/admin/companies/create"
           className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--accent-hover)]"
