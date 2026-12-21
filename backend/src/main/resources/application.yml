@@ -15,6 +15,11 @@ spring:
   application:
     name: comcon-backend
 
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ComCon}
     username: ${DB_USERNAME:comcon}

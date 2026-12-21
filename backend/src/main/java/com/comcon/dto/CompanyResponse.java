@@ -7,6 +7,7 @@ public record CompanyResponse(
     Long id,
     String name,
     String logoUrl,
+    boolean hasUploadedLogo,
     String industry,
     String headquarters,
     String website,
@@ -22,11 +23,12 @@ public record CompanyResponse(
     Instant createdAt,
     Instant updatedAt
 ) {
-    public static CompanyResponse from(Company company, long alumniExperienceCount) {
+    public static CompanyResponse from(Company company, long alumniExperienceCount, boolean hasUploadedLogo) {
         return new CompanyResponse(
             company.getId(),
             company.getName(),
             company.getLogoUrl(),
+            hasUploadedLogo,
             company.getIndustry(),
             company.getHeadquarters(),
             company.getWebsite(),

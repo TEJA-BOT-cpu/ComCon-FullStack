@@ -15,13 +15,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class CompanyService {
 
     private final CompanyRepository companyRepository;
+    private final CompanyLogoService companyLogoService;
     private final AlumniExperienceRepository alumniExperienceRepository;
 
     public CompanyService(
         CompanyRepository companyRepository,
-        AlumniExperienceRepository alumniExperienceRepository
+        AlumniExperienceRepository alumniExperienceRepository,
+        CompanyLogoService companyLogoService
     ) {
         this.companyRepository = companyRepository;
+        this.companyLogoService = companyLogoService;
         this.alumniExperienceRepository = alumniExperienceRepository;
     }
 
@@ -34,8 +37,9 @@ public class CompanyService {
             ? companyRepository.findAllByOrderByFeaturedDescCreatedAtDesc()
             : companyRepository.searchCompanies(normalizedQuery, normalizedIndustry, featured);
 
+        var uploadedIds = companyLogoService.uploadedLogoIds(companies.stream().map(Company::getId).toList());
         return companies.stream()
-            .map(c -> CompanyResponse.from(c, alumniExperienceRepository.countByCompanyId(c.getId())))
+            .map(c -> CompanyResponse.from(c, alumniExperienceRepository.countByCompanyId(c.getId()), uploadedIds.contains(c.getId())))
             .toList();
     }
 
@@ -49,7 +53,7 @@ public class CompanyService {
         Company company = companyRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Company not found with id: " + id));
         long count = alumniExperienceRepository.countByCompanyId(company.getId());
-        return CompanyResponse.from(company, count);
+        return CompanyResponse.from(company, count, companyLogoService.hasLogo(id));
     }
 
     @Transactional
@@ -62,7 +66,7 @@ public class CompanyService {
         Company company = new Company();
         applyRequest(company, request, trimmedName);
         Company saved = companyRepository.save(company);
-        return CompanyResponse.from(saved, 0L);
+        return CompanyResponse.from(saved, 0L, false);
     }
 
     @Transactional
@@ -78,7 +82,7 @@ public class CompanyService {
         applyRequest(company, request, trimmedName);
         Company saved = companyRepository.save(company);
         long count = alumniExperienceRepository.countByCompanyId(saved.getId());
-        return CompanyResponse.from(saved, count);
+        return CompanyResponse.from(saved, count, companyLogoService.hasLogo(id));
     }
 
     @Transactional

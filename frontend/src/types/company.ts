@@ -2,6 +2,7 @@ export interface Company {
   id: number;
   name: string;
   logoUrl: string | null;
+  hasUploadedLogo?: boolean;
   industry: string;
   headquarters: string;
   website: string | null;

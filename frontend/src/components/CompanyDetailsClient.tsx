@@ -28,6 +28,7 @@ import {
   CreateAlumniExperiencePayload,
 } from "@/types/alumni";
 import { Company } from "@/types/company";
+import { resolveCompanyLogo } from "@/lib/companyLogo";
 import { PlacementDrive, PlacementProfile } from "@/types/placement";
 import { PlacementDetails } from "./PlacementDetails";
 import { AlumniExperienceForm } from "./AlumniExperienceForm";
@@ -108,9 +109,9 @@ export function CompanyDetailsClient({
       <section className="neu-card-elevated p-6 sm:p-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
-            {company.logoUrl ? (
+            {resolveCompanyLogo(company) ? (
               <img
-                src={company.logoUrl}
+                src={resolveCompanyLogo(company) || undefined}
                 alt={`${company.name} logo`}
                 className="h-16 w-16 shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-white object-contain p-2"
               />
