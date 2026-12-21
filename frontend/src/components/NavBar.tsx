@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { NotificationBell } from "./NotificationBell";
 import { getGoogleSignInUrl } from "@/lib/env";
 import { useTheme } from "./ThemeProvider";
 
@@ -53,7 +54,7 @@ export function NavBar() {
     setDropdownOpen(false);
     setMobileOpen(false);
     await logout();
-    if (pathname.startsWith("/admin") || pathname.startsWith("/profile") || pathname.startsWith("/student")) {
+    if (pathname.startsWith("/admin") || pathname.startsWith("/profile") || pathname.startsWith("/student") || pathname.startsWith("/notifications")) {
       router.replace("/");
     }
   };
@@ -71,6 +72,7 @@ export function NavBar() {
     { href: "/", label: "Home" },
     { href: "/companies", label: "Companies" },
     { href: "/analytics", label: "Analytics" },
+    { href: "/drives", label: "Upcoming Drives" },
     { href: "/#placement-prep", label: "Placement Prep" },
   ];
 
@@ -95,7 +97,7 @@ export function NavBar() {
         </Link>
 
         {/* Desktop Nav */}
-        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 xl:flex">
           {navLinks.map((item) => {
             const active =
               item.href === "/"
@@ -132,7 +134,8 @@ export function NavBar() {
         </nav>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {!loading && user && <NotificationBell key={user.id}/>}
           <button
             type="button"
             onClick={cycleTheme}
@@ -261,7 +264,7 @@ export function NavBar() {
             onClick={() => setMobileOpen((o) => !o)}
             aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] lg:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] xl:hidden"
           >
             {mobileOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -276,7 +279,7 @@ export function NavBar() {
       {mobileOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden"
+          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 xl:hidden"
         >
           <div className="flex flex-col gap-1">
             {navLinks.map((item) => (
