@@ -53,6 +53,8 @@ public class AuthController {
         Cookie sessionCookie = new Cookie("COMCON_SESSION", "");
         sessionCookie.setPath("/");
         sessionCookie.setHttpOnly(true);
+        sessionCookie.setSecure(request.isSecure());
+        sessionCookie.setAttribute("SameSite", "Lax");
         sessionCookie.setMaxAge(0);
         response.addCookie(sessionCookie);
 
