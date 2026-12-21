@@ -410,3 +410,64 @@ search and ranks results in memory; larger datasets may need database-side
 ranking. This is not a live vacancy listing, and a past drive is not assumed
 to be open. The student dashboard at `/student` is reachable from My Profile
 and the authenticated account menu. Public browsing remains unchanged.
+
+## Upcoming placement-drive calendar
+
+Public GET `/api/companies/upcoming-drives?from=2027-01-01&to=2027-01-31&day=2027-01-12&page=0&size=12`.
+
+- All dates are ISO date-only strings. The college's calendar uses
+  Asia/Kolkata (India Standard Time). Today's date is included, past and
+  undated drives are excluded. No time, location or application deadline is
+  invented; view the linked placement details for information the admin
+  actually published.
+- Default range is today through 30 days later (inclusive). Explicit
+  ranges may cover up to 93 days, with an optional single selected day
+  within that range; years 1990–2100. Maximum page size 50.
+- Response: today, from, to, selectedDate, days (date and number of distinct
+  scheduled drives in the requested range, unaffected by day filtering or
+  pagination), items (drive ID, company ID/name/industry/headquarters, title,
+  placement year/date, roleCount), page, size, totalElements, totalPages.
+- Results are sorted by date, company name, drive ID. Invalid dates and
+  filters return 400. No academic information is exposed.
+- Frontend: `/drives`, public calendar with month navigation and selectable
+  dates, plus a linked agenda.
+
+## Student schedule notifications
+
+Authenticated endpoints, each scoped to the current session's user:
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | /api/student/notifications?unreadOnly=false&page=0&size=12 | Paginated event history for saved companies, plus unreadCount |
+| GET | /api/student/notifications/unread-count | `{"unreadCount":2}` (example) |
+| PUT | /api/student/notifications/{id}/read | 204 idempotent; 404 if not visible to the account |
+| PUT | /api/student/notifications/read-all | 204 idempotent, marks currently visible events read |
+
+Each notification contains id, companyId, companyName, driveId (null if the
+drive has been deleted), eventType, driveTitle, placementYear, driveDate,
+previousDriveDate, createdAt and read. Read receipts are account-specific.
+GET responses use no-store; PUT requests require credentials and CSRF.
+
+- `SCHEDULED`: an administrator publishes a new dated upcoming drive or
+  adds an upcoming date to an existing undated drive.
+- `RESCHEDULED`: a published date changes to another date today or later.
+- `CANCELLED`: an upcoming drive is deleted, its date is cleared, or its date
+  moves into the past. The notice is labelled "No longer upcoming" rather than
+  claiming the event itself was definitively cancelled.
+- Saving a drive with the same date does not create another notice.
+  Past-only and undated drives do not generate upcoming alerts.
+- V5 creates the shared schedule event log and per-user read receipts, plus
+  an index on drive dates. Existing future-dated drives are backfilled.
+  Updates and delete notices are written in the same transaction as admin
+  mutations. Concurrent updates to the same drive lock its row.
+- A student's current saved companies determine which events are visible,
+  including earlier events from those companies. Unbookmarking hides the
+  company's event history; re-bookmarking restores it with existing read
+  state. Deleting a company removes its events; deleting a drive preserves
+  historical events but clears their linked drive ID. Event records are
+  historical snapshots; current dates always come from the calendar.
+- The navbar bell polls unread count every 30 seconds while mounted and
+  refreshes on focus or confirmed bookmark/read changes. The inbox at
+  `/notifications` supports All/Unread, mark read/all read and manual refresh.
+  This is an **in-app schedule notification** feature. There are no background
+  countdown reminders, email, SMS, browser push, or external message services.

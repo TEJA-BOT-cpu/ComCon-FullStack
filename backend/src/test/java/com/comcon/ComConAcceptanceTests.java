@@ -95,9 +95,12 @@ class ComConAcceptanceTests {
         new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS student_skills");
         new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS student_profiles");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V4__student_personalization.sql")).execute(dataSource);
+        new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS student_notification_reads");
+        new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS placement_drive_events");
         alumniExperienceRepository.deleteAll();
         companyRepository.deleteAll();
         userRepository.deleteAll();
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V5__upcoming_drives_and_notifications.sql")).execute(dataSource);
 
         adminA = createUser("Admin Alice", "admin.alice@college.edu", Role.ADMIN);
         userB = createUser("Student Bob", "student.bob@college.edu", Role.USER);
@@ -813,6 +816,58 @@ class ComConAcceptanceTests {
         mockMvc.perform(get(saved).session(student)).andExpect(jsonPath("$.saved").value(true));
         mockMvc.perform(delete("/api/companies/" + seededCompany.getId()).session(admin).with(csrf())).andExpect(status().isNoContent());
         mockMvc.perform(get(path + "/saved-companies").session(student)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void upcomingDriveCalendarAndNotificationsAreAccurateAndPrivate() throws Exception {
+        var today = com.comcon.service.PlacementDates.today();
+        var scheduled = today.plusDays(3);
+        var changed = today.plusDays(5);
+        var student = sessionFor(userB);
+        var other = sessionFor(userC);
+        var admin = sessionFor(adminA);
+        String companyPath = "/api/companies/" + seededCompany.getId();
+        String drivePath = companyPath + "/placement-drives";
+        String inbox = "/api/student/notifications";
+
+        mockMvc.perform(get(inbox)).andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/student/saved-companies/" + seededCompany.getId()).session(student).with(csrf()))
+            .andExpect(status().isNoContent());
+        String future = DRIVE_BODY.replace("2026-03-15", scheduled.toString());
+        var create = mockMvc.perform(post(drivePath).session(admin).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(future)).andExpect(status().isCreated()).andReturn();
+        long driveId = objectMapper.readTree(create.getResponse().getContentAsString()).get("id").asLong();
+        String url = drivePath + "/" + driveId;
+
+        mockMvc.perform(get("/api/companies/upcoming-drives?from=" + today + "&to=" + changed))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(driveId))
+            .andExpect(jsonPath("$.totalElements").value(1));
+        mockMvc.perform(get(inbox).session(student)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.unreadCount").value(1)).andExpect(jsonPath("$.items[0].eventType").value("SCHEDULED"));
+        var feed = mockMvc.perform(get(inbox).session(student)).andReturn();
+        long eventId = objectMapper.readTree(feed.getResponse().getContentAsString()).get("items").get(0).get("id").asLong();
+        mockMvc.perform(get(inbox).session(other)).andExpect(jsonPath("$.unreadCount").value(0));
+        mockMvc.perform(put(inbox + "/" + eventId + "/read").session(other).with(csrf())).andExpect(status().isNotFound());
+        mockMvc.perform(put(inbox + "/" + eventId + "/read").session(student)).andExpect(status().isForbidden());
+        mockMvc.perform(put(inbox + "/" + eventId + "/read").session(student).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(inbox + "/unread-count").session(student)).andExpect(jsonPath("$.unreadCount").value(0));
+
+        // Same-date saves do not generate duplicate alerts.
+        mockMvc.perform(put(url).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(future))
+            .andExpect(status().isOk());
+        mockMvc.perform(get(inbox).session(student)).andExpect(jsonPath("$.totalElements").value(1));
+        mockMvc.perform(put(url).session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content(future.replace(scheduled.toString(),changed.toString()))).andExpect(status().isOk());
+        mockMvc.perform(get(inbox).session(student)).andExpect(jsonPath("$.unreadCount").value(1))
+            .andExpect(jsonPath("$.items[0].eventType").value("RESCHEDULED"));
+        mockMvc.perform(get("/api/companies/upcoming-drives?from=" + today + "&to=" + changed))
+            .andExpect(jsonPath("$.items[0].driveDate").value(changed.toString()));
+        mockMvc.perform(delete(url).session(admin).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(inbox).session(student)).andExpect(jsonPath("$.items[0].eventType").value("CANCELLED"));
+        mockMvc.perform(get("/api/companies/upcoming-drives?from=" + today + "&to=" + changed))
+            .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(put(inbox + "/read-all").session(student).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(inbox + "?unreadOnly=true").session(student)).andExpect(jsonPath("$.items.length()").value(0));
     }
 
 }

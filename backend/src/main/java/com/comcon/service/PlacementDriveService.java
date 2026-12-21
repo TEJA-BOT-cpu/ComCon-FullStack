@@ -19,10 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlacementDriveService {
     private final CompanyRepository companies;
     private final PlacementDriveRepository drives;
+    private final PlacementNotificationService notices;
 
-    public PlacementDriveService(CompanyRepository companies, PlacementDriveRepository drives) {
+    public PlacementDriveService(CompanyRepository companies, PlacementDriveRepository drives, PlacementNotificationService notices) {
         this.companies = companies;
         this.drives = drives;
+        this.notices = notices;
     }
 
     @Transactional(readOnly = true)
@@ -56,24 +58,31 @@ public class PlacementDriveService {
         validateRelations(request);
         PlacementDrive drive = new PlacementDrive(company(companyId));
         populate(drive, request);
-        return PlacementDriveResponse.from(drives.saveAndFlush(drive));
+        var saved = drives.saveAndFlush(drive);
+        notices.scheduleChanged(companyId,saved.getId(),saved.getPlacementYear(),saved.getTitle(),null,saved.getDriveDate());
+        return PlacementDriveResponse.from(saved);
     }
 
     @Transactional
     public PlacementDriveResponse update(Long companyId, Long driveId, PlacementDriveRequest request) {
         validateRelations(request);
-        PlacementDrive drive = drive(companyId, driveId);
+        PlacementDrive drive = driveForUpdate(companyId, driveId);
+        var previousDate = drive.getDriveDate();
         // PUT replaces this drive's nested roles only. Flush orphan removals before inserting
         // new rows so the per-drive role-order uniqueness constraint cannot conflict.
         drive.clearRoles();
         drives.flush();
         populate(drive, request);
-        return PlacementDriveResponse.from(drives.saveAndFlush(drive));
+        var saved = drives.saveAndFlush(drive);
+        notices.scheduleChanged(companyId,saved.getId(),saved.getPlacementYear(),saved.getTitle(),previousDate,saved.getDriveDate());
+        return PlacementDriveResponse.from(saved);
     }
 
     @Transactional
     public void delete(Long companyId, Long driveId) {
-        drives.delete(drive(companyId, driveId));
+        var existing = driveForUpdate(companyId, driveId);
+        notices.driveRemoved(companyId,driveId,existing.getPlacementYear(),existing.getTitle(),existing.getDriveDate());
+        drives.delete(existing);
     }
 
     private Company company(Long id) {
@@ -83,6 +92,11 @@ public class PlacementDriveService {
 
     private PlacementDrive drive(Long companyId, Long driveId) {
         return drives.findByIdAndCompanyId(driveId, companyId)
+            .orElseThrow(() -> new ResourceNotFoundException("Placement drive not found for this company: " + driveId));
+    }
+
+    private PlacementDrive driveForUpdate(Long companyId, Long driveId) {
+        return drives.findForUpdate(driveId,companyId)
             .orElseThrow(() -> new ResourceNotFoundException("Placement drive not found for this company: " + driveId));
     }
 
