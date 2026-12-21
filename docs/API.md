@@ -314,3 +314,27 @@ an explicitly recorded zero remains zero. Monthly stipends, bonuses, eligibility
 skills and recruitment-round joins do not multiply CTC or outcome totals.
 The endpoint includes historical and future published drives and uses existing
 V2 tables without changing the database schema.
+
+## Company image upload
+
+Company responses include `hasUploadedLogo` (boolean), separate from the existing
+`logoUrl` (external URL). Prefer the uploaded logo when true; otherwise use
+the external URL. No binary image data is included in company lists or JSON.
+
+| Method | Path | Access | Result |
+| --- | --- | --- | --- |
+| GET | /api/companies/{id}/logo | Public | 200 image/png or image/jpeg, or 404 |
+| PUT | /api/companies/{id}/logo | ADMIN + CSRF | 204; creates or replaces image |
+| DELETE | /api/companies/{id}/logo | ADMIN + CSRF | 204; removes uploaded image |
+
+PUT accepts multipart/form-data containing a single part named `file`.
+Let the browser set the multipart Content-Type boundary. Include credentials
+and the existing CSRF header. PNG, JPEG and WebP files may be uploaded;
+the backend decodes the image, limits input and stored output to 2 MiB and
+dimensions to 2048 × 2048, and re-encodes (WebP becomes PNG, only the first
+frame is retained) to discard original metadata. Invalid files return 400;
+oversized requests return 413. The original external URL is unchanged.
+DELETE is idempotent for an existing company, and company deletion cascades
+to its logo. Flyway V3 creates a separate PostgreSQL bytea table. Images
+are publicly readable, and logo GET responses use no-store to avoid stale
+replacements. No filesystem or external image storage is required.

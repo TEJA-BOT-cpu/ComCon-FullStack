@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus, Save, Trash2 } from "lucide-react";
 import { Company, CompanyFormPayload } from "@/types/company";
 import { Difficulty, EmploymentType, PlacementDrive, PlacementProfile, employmentLabels } from "@/types/placement";
@@ -9,6 +9,8 @@ import { createCompany, updateCompany } from "@/services/companyApi";
 import { createPlacementDrive, updatePlacementDrive, deletePlacementDrive, savePlacementProfile } from "@/services/placementApi";
 import { ApiRequestError } from "@/services/apiClient";
 import { PlacementDetails } from "./PlacementDetails";
+import { companyLogoUrl, validateLogoFile } from "@/lib/companyLogo";
+import { uploadCompanyLogo, removeCompanyLogo } from "@/services/companyLogoApi";
 
 const steps = ["Company profile", "Drives & roles", "Eligibility", "Recruitment", "Placement results", "Review"];
 const hints = [
@@ -48,8 +50,32 @@ export function CompanyWizard({ initialCompany, initialProfile, initialDrives = 
   const [blocked, setBlocked] = useState(false);
   const [progress, setProgress] = useState("");
   const [confirmedDelete, setConfirmedDelete] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState("");
+  const [logoError, setLogoError] = useState("");
+  const [removeLogo, setRemoveLogo] = useState(false);
+  const previewRef = useRef("");
+  useEffect(() => () => {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+  }, []);
+  function clearLogoSelection() {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = "";
+    setLogoPreview(""); setLogoFile(null); setLogoError("");
+  }
+  function selectLogo(file: File) {
+    const message = validateLogoFile(file);
+    if (message) { setLogoError(message); return; }
+    clearLogoSelection();
+    previewRef.current = URL.createObjectURL(file);
+    setLogoFile(file); setLogoPreview(previewRef.current); setRemoveLogo(false);
+  }
+  const preview = logoPreview || (!removeLogo && initialCompany?.hasUploadedLogo
+    ? companyLogoUrl(initialCompany.id) : company.logoUrl.trim());
   const checkpoint = useRef({
     companyId: initialCompany?.id,
+    uploadedFile: null as File | null,
+    hasLogo: Boolean(initialCompany?.hasUploadedLogo),
     companyJson: initialCompany ? JSON.stringify(companyDraft(initialCompany)) : "",
     profileJson: JSON.stringify(profileRequest(profileDraft(initialProfile))),
     drives: new Map(initialDrives.map(d => [`drive-${d.id}`, { id: d.id, json: JSON.stringify(driveRequest(driveDraft(d))) }])),
@@ -126,6 +152,14 @@ export function CompanyWizard({ initialCompany, initialProfile, initialDrives = 
         c.drives.delete(drive.key);
         setRemoved(prev => prev.filter(d => d.key !== drive.key));
       }
+      // PUT and DELETE are idempotent, so a network failure here can safely be retried.
+      if (logoFile && c.uploadedFile !== logoFile) {
+        setProgress("Uploading company logo…"); await uploadCompanyLogo(id, logoFile);
+        c.uploadedFile = logoFile; c.hasLogo = true;
+      } else if (removeLogo && c.hasLogo) {
+        setProgress("Removing uploaded logo…"); await removeCompanyLogo(id);
+        c.uploadedFile = null; c.hasLogo = false;
+      }
       onSaved(company.name);
     } catch (err) {
       const uncertain = creating && (!(err instanceof ApiRequestError) || err.status === 0 || err.status >= 500);
@@ -161,8 +195,32 @@ export function CompanyWizard({ initialCompany, initialProfile, initialDrives = 
             {profileField("companySize", "Company size", { max: 100, placeholder: "e.g. 1,000–5,000 employees" })}
             {companyField("website", "Official website", { type: "url", max: 500 })}
             {profileField("careersUrl", "Careers page URL", { type: "url", max: 500 })}
-            {companyField("logoUrl", "Logo URL", { type: "url", max: 1024 })}
           </div>
+          <section className={panel + " space-y-4"} aria-label="Company logo settings">
+            <h3 className="font-bold">Company logo</h3>
+            <div className="flex flex-wrap items-center gap-5">
+              {preview ? <img src={preview} alt="Company logo preview" className="h-24 w-24 rounded-xl border border-[var(--border-subtle)] bg-white object-contain p-2"/>
+                : <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-2xl font-bold text-[var(--accent)]">{company.name.trim().slice(0, 2).toUpperCase() || "—"}</div>}
+              <div className="min-w-0 flex-1 space-y-2">
+                <label className="block space-y-2 text-sm font-semibold">
+                  <span>{initialCompany?.hasUploadedLogo ? "Replace logo image" : "Upload logo image"}</span>
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="neu-input block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--accent-soft)] file:px-3 file:py-2 file:font-semibold file:text-[var(--accent)]"
+                    onChange={e => { const file = e.target.files?.[0]; if (file) selectLogo(file); e.target.value = ""; }}/>
+                </label>
+                <p className="text-xs text-[var(--text-secondary)]">PNG, JPEG or WebP · max 2 MB · max 2048 × 2048 pixels. Changes are saved on the Review step.</p>
+                {logoFile && <p className="break-all text-sm font-semibold">{logoFile.name}</p>}
+                {logoError && <p role="alert" className="text-sm text-rose-500">{logoError}</p>}
+                <div className="flex flex-wrap gap-2">
+                  {logoFile && <button type="button" className={secondary} onClick={clearLogoSelection}>Discard selected image</button>}
+                  {!logoFile && initialCompany?.hasUploadedLogo && !removeLogo && <button type="button" className={remove} onClick={() => { setRemoveLogo(true); setLogoError(""); }}><Trash2 size={16}/> Remove uploaded logo</button>}
+                  {removeLogo && <button type="button" className={secondary} onClick={() => setRemoveLogo(false)}>Undo logo removal</button>}
+                </div>
+                {removeLogo && <p className="text-sm text-rose-500">Uploaded logo will be removed when you save.</p>}
+              </div>
+            </div>
+            {companyField("logoUrl", "External logo URL (fallback)", { type: "url", max: 1024 })}
+            <p className="text-xs text-[var(--text-secondary)]">An uploaded image takes priority. Clear the external URL too if you want no logo.</p>
+          </section>
           {companyField("description", "Company overview", { area: true, required: true, max: 10000 })}
           <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={company.featured} onChange={e => setCompany(p => ({ ...p, featured: e.target.checked }))}/>Feature on the home page</label>
           <details className={panel}><summary className="cursor-pointer font-semibold">General placement information (optional)</summary>
@@ -243,9 +301,12 @@ export function CompanyWizard({ initialCompany, initialProfile, initialDrives = 
         </div>)}
         {step === 5 && <>
           <div className={panel + " space-y-3"}>
+            {preview && <img src={preview} alt="Company logo preview" className="h-20 w-20 rounded-xl bg-white object-contain p-2"/>}
+            {logoFile && <p className="text-sm font-semibold">Image to upload: {logoFile.name}</p>}
+            {removeLogo && <p className="text-sm text-rose-500">Uploaded logo will be removed.</p>}
             <h3 className="text-xl font-bold">{company.name}</h3><p className="text-sm text-[var(--text-secondary)]">{[company.industry, company.headquarters, profile.foundedYear && `Founded ${profile.foundedYear}`, profile.companySize].filter(Boolean).join(" • ")}</p>
             <p className="whitespace-pre-wrap break-words">{company.description}</p>
-            {([["Website", company.website], ["Careers page", profile.careersUrl], ["Logo URL", company.logoUrl], ["Package", company.salaryInfo], ["Roles", company.jobRoles], ["Skills", company.requiredSkills], ["Eligibility", company.eligibilityCriteria], ["Recruitment", company.recruitmentProcess], ["Preparation", company.preparationInfo]]).filter(([, v]) => v).map(([label, value]) => <div key={label}><p className="text-sm font-semibold">{label}</p><p className="whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">{value}</p></div>)}
+            {([["Website", company.website], ["Careers page", profile.careersUrl], ["External logo URL", company.logoUrl], ["Package", company.salaryInfo], ["Roles", company.jobRoles], ["Skills", company.requiredSkills], ["Eligibility", company.eligibilityCriteria], ["Recruitment", company.recruitmentProcess], ["Preparation", company.preparationInfo]]).filter(([, v]) => v).map(([label, value]) => <div key={label}><p className="text-sm font-semibold">{label}</p><p className="whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">{value}</p></div>)}
             {company.featured && <p className="text-sm font-semibold text-[var(--accent)]">Featured on home page</p>}
           </div>
           <PlacementDetails drives={drives.map(driveRequest)}/>

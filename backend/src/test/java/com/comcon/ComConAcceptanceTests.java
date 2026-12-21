@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,6 +22,13 @@ import com.comcon.repo.PlacementDriveRepository;
 import com.comcon.repo.UserRepository;
 import com.comcon.service.CustomOidcUserService;
 import java.time.Instant;
+import java.util.Base64;
+import javax.sql.DataSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockMultipartFile;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +77,9 @@ class ComConAcceptanceTests {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private DataSource dataSource;
+
     private User adminA;
     private User userB;
     private User userC;
@@ -75,6 +87,10 @@ class ComConAcceptanceTests {
 
     @BeforeEach
     void setUp() {
+        // The test profile uses Hibernate for JPA tables and disables Flyway.
+        // Execute the real V3 migration for the separate JDBC-managed logo table.
+        new JdbcTemplate(dataSource).execute("DROP TABLE IF EXISTS company_logos");
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V3__company_logos.sql")).execute(dataSource);
         alumniExperienceRepository.deleteAll();
         companyRepository.deleteAll();
         userRepository.deleteAll();
@@ -701,4 +717,52 @@ class ComConAcceptanceTests {
         mockMvc.perform(get(analytics).param("placementYear", "invalid"))
             .andExpect(status().isBadRequest());
     }
+    @Test
+    void companyLogosArePublicToReadAndAdminOnlyToChange() throws Exception {
+        String path = "/api/companies/" + seededCompany.getId();
+        seededCompany.setLogoUrl("https://example.com/legacy.png");
+        companyRepository.save(seededCompany);
+        MockHttpSession admin = sessionFor(adminA);
+        MockHttpSession student = sessionFor(userB);
+        byte[] webp = Base64.getDecoder().decode(
+            "UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoCAAIAAUAmJaACdLoAA5gA/vtV4/+lwf/S4P/pcH/pcH8bss4bpAAA");
+        var file = new MockMultipartFile("file", "logo.webp", "image/webp", webp);
+        mockMvc.perform(get(path + "/logo")).andExpect(status().isNotFound());
+        mockMvc.perform(get(path)).andExpect(jsonPath("$.hasUploadedLogo").value(false));
+
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(file).with(csrf()))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(file).session(student).with(csrf()))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(file).session(admin))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(
+                new MockMultipartFile("file", "fake.png", "image/png", "not an image".getBytes()))
+                .session(admin).with(csrf()))
+            .andExpect(status().isBadRequest());
+
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(file).session(admin).with(csrf()))
+            .andExpect(status().isNoContent());
+        mockMvc.perform(get(path + "/logo"))
+            .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG));
+        mockMvc.perform(get(path)).andExpect(jsonPath("$.hasUploadedLogo").value(true))
+            .andExpect(jsonPath("$.logoUrl").value("https://example.com/legacy.png"));
+        mockMvc.perform(get("/api/companies")).andExpect(jsonPath("$[0].hasUploadedLogo").value(true));
+
+        // Replacement is idempotent and does not create duplicate logo records.
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(file).session(admin).with(csrf()))
+            .andExpect(status().isNoContent());
+        mockMvc.perform(delete(path + "/logo").session(student).with(csrf())).andExpect(status().isForbidden());
+        mockMvc.perform(delete(path + "/logo").session(admin).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(delete(path + "/logo").session(admin).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(path + "/logo")).andExpect(status().isNotFound());
+        mockMvc.perform(get(path)).andExpect(jsonPath("$.hasUploadedLogo").value(false))
+            .andExpect(jsonPath("$.logoUrl").value("https://example.com/legacy.png"));
+
+        mockMvc.perform(multipart(HttpMethod.PUT, path + "/logo").file(file).session(admin).with(csrf()))
+            .andExpect(status().isNoContent());
+        mockMvc.perform(delete(path).session(admin).with(csrf())).andExpect(status().isNoContent());
+        mockMvc.perform(get(path + "/logo")).andExpect(status().isNotFound());
+    }
+
 }

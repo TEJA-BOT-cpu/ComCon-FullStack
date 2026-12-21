@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight, Building2, MapPin, MessageSquare, Sparkles } from "lucide-react";
 import { Company } from "@/types/company";
+import { resolveCompanyLogo } from "@/lib/companyLogo";
 
 export function CompanyCard({ company }: { company: Company }) {
   const initials = company.name
@@ -15,9 +16,9 @@ export function CompanyCard({ company }: { company: Company }) {
       <div>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3.5">
-            {company.logoUrl ? (
+            {resolveCompanyLogo(company) ? (
               <img
-                src={company.logoUrl}
+                src={resolveCompanyLogo(company) || undefined}
                 alt={`${company.name} logo`}
                 className="h-12 w-12 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-white object-contain p-1.5"
               />
