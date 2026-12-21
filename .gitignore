@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.deploy.example
 !backend/.env.example
 !frontend/.env.example
 
@@ -22,3 +23,6 @@ frontend/next-env.d.ts
 Thumbs.db
 
 *.tsbuildinfo
+
+# Sensitive database backups
+*.dump

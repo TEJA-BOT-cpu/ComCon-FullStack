@@ -25,12 +25,6 @@ export class ApiRequestError extends Error {
   }
 }
 
-interface CsrfTokenResponse {
-  token: string;
-  headerName: string;
-  parameterName: string;
-}
-
 const MUTATING_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 
 function readCookie(name: string): string | null {
@@ -61,9 +55,11 @@ async function resolveCsrfHeader(): Promise<{ headerName: string; token: string 
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as CsrfTokenResponse;
-    if (data?.token && data?.headerName) {
-      return { headerName: data.headerName, token: data.token };
+    // Spring's response token may be XOR-masked for BREACH protection.
+    // SPA header requests require the raw token issued in the cookie.
+    const freshCookie = readCookie("XSRF-TOKEN");
+    if (freshCookie) {
+      return { headerName: "X-XSRF-TOKEN", token: freshCookie };
     }
     return null;
   } catch {
@@ -142,7 +138,11 @@ export async function serverFetchPublic<T>(path: string): Promise<{
   status: number;
 }> {
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    // Server Components use the private Docker address. Never expose it
+    // as a NEXT_PUBLIC variable or send session cookies from this public fetch.
+    const serverBase = (process.env.INTERNAL_API_URL || API_BASE_URL).replace(/\/+$/, "");
+    if (!serverBase) throw new Error("Missing server API URL");
+    const response = await fetch(`${serverBase}${path}`, {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",

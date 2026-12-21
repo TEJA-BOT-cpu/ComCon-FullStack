@@ -1,0 +1,26 @@
+{$PUBLIC_ORIGIN} {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+
+    @spring path /api /api/* /oauth2 /oauth2/* /login/oauth2 /login/oauth2/*
+    handle @spring {
+        reverse_proxy backend:8082 {
+            # Caddy sets trusted X-Forwarded-For/Host/Proto itself.
+            # Do not let client-supplied alternate forwarding headers reach Spring.
+            header_up -Forwarded
+            header_up -X-Forwarded-Prefix
+            header_up -X-Forwarded-Port
+            header_up -X-Forwarded-Ssl
+        }
+    }
+
+    handle {
+        reverse_proxy frontend:3000
+    }
+}

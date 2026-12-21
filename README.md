@@ -134,3 +134,8 @@ npm run typecheck
 npm run lint
 npm run build
 ```
+
+
+## Docker Deployment
+
+See [Deployment Guide](docs/DEPLOYMENT.md) for the separate, same-origin Docker preview and single-host HTTPS deployment. Existing local development commands are unchanged.
