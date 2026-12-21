@@ -83,6 +83,8 @@ public class SecurityConfig {
                 // Authenticated users can submit alumni experiences and view their own submissions
                 .requestMatchers(HttpMethod.POST, "/api/companies/*/experiences").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/experiences/mine").authenticated()
+                // Private student features are scoped to the authenticated account.
+                .requestMatchers("/api/student/**").authenticated()
                 // All admin endpoints strictly require ADMIN role
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // Deny everything else by default

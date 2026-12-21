@@ -338,3 +338,75 @@ DELETE is idempotent for an existing company, and company deletion cascades
 to its logo. Flyway V3 creates a separate PostgreSQL bytea table. Images
 are publicly readable, and logo GET responses use no-store to avoid stale
 replacements. No filesystem or external image storage is required.
+
+## Student personalization (authenticated, private)
+
+All endpoints derive the owner from the current authenticated session. They
+accept no user ID. Both USER and ADMIN accounts may maintain **their own**
+student workspace; administrators receive no access to other students'
+academic profiles or bookmarks through these endpoints. Every state-changing
+request requires the existing CSRF header and session cookie. GET responses
+containing personal data use `Cache-Control: no-store`.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | /api/student/profile | 200 own academic profile, or an empty profile |
+| PUT | /api/student/profile | 200 saved profile (full replacement) |
+| DELETE | /api/student/profile | 204 clears academic data and skills, leaves bookmarks |
+| GET | /api/student/saved-companies | 200 own bookmarked company summaries |
+| GET | /api/student/saved-companies/{id} | 200 `{"saved":true/false}` |
+| PUT | /api/student/saved-companies/{id} | 204 saves the bookmark (idempotent; 404 unknown company) |
+| DELETE | /api/student/saved-companies/{id} | 204 removes the bookmark (idempotent) |
+| GET | /api/student/recommendations?placementYear=2027&page=0&size=12 | 200 own ranked role matches |
+
+Example PUT profile body:
+
+```json
+{
+  "branch": "CSE",
+  "graduationYear": 2027,
+  "cgpa": 8.5,
+  "percentage": null,
+  "activeBacklogs": 0,
+  "skills": ["Java", "SQL", "React"]
+}
+```
+
+All academic fields are optional. Null means unknown; backlog count 0 means
+none. CGPA is 0–10, percentage 0–100 (at most two decimal places), year
+1990–2100, backlogs non-negative. No automatic CGPA-to-percentage conversion.
+At most 30 distinct skills of at most 100 characters each (50 raw entries
+maximum); duplicates are normalized case-insensitively. V4 creates three
+additive, foreign-key-protected tables. Deleting users or companies cascades
+to their applicable private records. Nothing is written to public user,
+company or alumni response objects.
+
+Recommendations cover one **published placement year**, defaulting to the
+latest year with roles. Response contains availableYears, placementYear,
+page, size (1–50), totalElements, totalPages, counts of the three statuses,
+and items with a role (same structure as placement search), eligibilityStatus,
+reasons, skillMatchPercent, matchedSkills and skillsToReview. Each role is
+evaluated independently:
+
+- MEETS_LISTED_CRITERIA: at least one structured requirement is published,
+  all published structured requirements match, and no free-text requirements
+  require manual review.
+- REVIEW_REQUIRED: student data is missing for a published criterion, no
+  structured academic criteria are published, or additional free-text
+  requirements need review.
+- NOT_ELIGIBLE: a known academic value fails a published requirement.
+- Skill coverage = rounded percentage of distinct required skills present in
+  the profile, separate from eligibility. It is null if either side has not
+  supplied skills. Skills to review are required skills not listed in the
+  profile, not evidence of ability or inability.
+- Branch and skill names use trimmed case-insensitive exact comparisons;
+  no synonym mapping or AI scoring. Missing or undisclosed criteria never
+  become a guaranteed eligibility decision.
+
+Matches are sorted by eligibility status, skill coverage (unknown last),
+company name and role ID before pagination. For the college-sized initial
+dataset, service reads one placement year through the existing bounded role
+search and ranks results in memory; larger datasets may need database-side
+ranking. This is not a live vacancy listing, and a past drive is not assumed
+to be open. The student dashboard at `/student` is reachable from My Profile
+and the authenticated account menu. Public browsing remains unchanged.
