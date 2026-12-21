@@ -11,10 +11,13 @@ export const dynamic = "force-dynamic";
 
 export default async function CompanyDetailsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { tab } = await searchParams;
 
   const [companyRes, expRes, profileRes, drivesRes] = await Promise.all([
     fetchCompanyByIdServer(id),
@@ -56,6 +59,7 @@ export default async function CompanyDetailsPage({
   return (
     <CompanyDetailsClient
       company={companyRes.data}
+      initialTab={tab === "placements" ? "placements" : "overview"}
       initialExperiences={expRes.data || []}
       placementProfile={profileRes.data}
       placementDrives={drivesRes.data || []}

@@ -36,6 +36,7 @@ import { useToast } from "./ToastProvider";
 
 interface CompanyDetailsClientProps {
   company: Company;
+  initialTab?: DetailTab;
   initialExperiences: AlumniExperience[];
   placementProfile?: PlacementProfile | null;
   placementDrives?: PlacementDrive[];
@@ -46,6 +47,7 @@ type DetailTab = "overview" | "placements" | "recruitment" | "preparation" | "al
 
 export function CompanyDetailsClient({
   company,
+  initialTab = "overview",
   initialExperiences,
   placementProfile,
   placementDrives = [],
@@ -54,7 +56,7 @@ export function CompanyDetailsClient({
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<DetailTab>("overview");
+  const [activeTab, setActiveTab] = useState<DetailTab>(initialTab);
   const [experiences, setExperiences] =
     useState<AlumniExperience[]>(initialExperiences);
 

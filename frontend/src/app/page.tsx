@@ -79,6 +79,10 @@ export default async function HomePage() {
                 Browse All Companies
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
+              <Link href="/companies?view=placements" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:opacity-90">
+                <Briefcase className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                Find Placement Roles
+              </Link>
               <a
                 href="#placement-prep"
                 className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:opacity-90"

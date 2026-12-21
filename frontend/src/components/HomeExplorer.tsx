@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { fetchCompanies, fetchIndustries } from "@/services/companyApi";
@@ -32,9 +32,11 @@ export function HomeExplorer({
   const [industry, setIndustry] = useState("");
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
+  const requestId = useRef(0);
 
   const loadCompanies = useCallback(
     async (q: string, ind: string, feat: boolean) => {
+      const current = ++requestId.current;
       setLoading(true);
       setError(null);
       try {
@@ -44,27 +46,30 @@ export function HomeExplorer({
             industry: ind || undefined,
             featured: feat ? true : undefined,
           }),
-          fetchIndustries().catch(() => industries),
+          fetchIndustries().catch(() => null),
         ]);
+        if (current !== requestId.current) return;
         setCompanies(data);
         if (Array.isArray(inds)) {
           setIndustries(inds);
         }
       } catch (err) {
+        if (current !== requestId.current) return;
         setError(
           err instanceof Error
             ? err.message
             : "Unable to load companies from the backend."
         );
       } finally {
-        setLoading(false);
+        if (current === requestId.current) setLoading(false);
       }
     },
-    [industries]
+    []
   );
 
   useEffect(() => {
     if (!hasInteracted) return;
+    requestId.current++;
     const timer = window.setTimeout(() => {
       void loadCompanies(query, industry, featuredOnly);
     }, 220);
