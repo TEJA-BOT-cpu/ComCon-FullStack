@@ -108,3 +108,119 @@ All authenticated frontend requests must send `credentials: "include"`.
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/health` | Public | Returns `{ "status": "UP", "database": "UP" }` or `503` if DB is unreachable |
+
+---
+
+## 6. Structured Placement Data (V2)
+
+The original company endpoints and alumni experience endpoints are unchanged. Existing
+free-text fields stay intact; structured records must be provided explicitly by administrators.
+No historical placements or salary figures are inferred from old text. All reads are public,
+and writes require an authenticated ADMIN and the existing CSRF token.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/api/companies/{companyId}/placement-profile` | Supplemental company profile (null for fields not yet supplied) |
+| PUT | `/api/companies/{companyId}/placement-profile` | Replace supplemental profile |
+| GET | `/api/companies/{companyId}/placement-drives` | Drives with roles, newest year first |
+| GET | `/api/companies/{companyId}/placement-drives/{driveId}` | Get a single drive |
+| POST | `/api/companies/{companyId}/placement-drives` | Create complete drive (201) |
+| PUT | `/api/companies/{companyId}/placement-drives/{driveId}` | Replace one drive, including its nested roles (200) |
+| DELETE | `/api/companies/{companyId}/placement-drives/{driveId}` | Delete one drive and its children (204) |
+
+A drive belongs to exactly one company. A role belongs to exactly one drive.
+Multiple dated drives per company and year are supported. Deleting a drive does
+not delete the company or its legacy alumni experiences. Existing company deletion
+still removes company-owned data. A drive requested under another company returns 404.
+
+### Supplemental profile request
+
+```json
+{
+  "foundedYear": 2005,
+  "companySize": "1000-5000 employees",
+  "careersUrl": "https://example.com/careers"
+}
+```
+
+All three fields are optional; a null value clears that field on the supplemental
+profile endpoint. Legacy company updates do not change these fields. Logo URL
+remains supported by the original company API; uploads will be a separate feature.
+
+### Placement drive request (fictional example)
+
+```json
+{
+  "placementYear": 2026,
+  "title": "Campus recruitment",
+  "driveDate": "2026-03-15",
+  "notes": "On-campus placement drive",
+  "roles": [
+    {
+      "title": "Software Engineer",
+      "employmentType": "FULL_TIME",
+      "location": "Hyderabad",
+      "description": "Develop backend and frontend applications.",
+      "annualCtcInr": 1200000,
+      "annualBaseSalaryInr": 900000,
+      "joiningBonusInr": 50000,
+      "monthlyStipendInr": null,
+      "preparationGuidance": "Practice coding, SQL and CS fundamentals.",
+      "skills": ["Java", "SQL", "DSA"],
+      "eligibility": {
+        "branches": ["CSE", "ECE"],
+        "minimumCgpa": 7.5,
+        "graduationYear": 2026,
+        "maxActiveBacklogs": 0,
+        "minimumPercentage": null,
+        "additionalRequirements": "See official placement notice"
+      },
+      "rounds": [
+        {"name": "Online Assessment", "roundType": "CODING", "durationMinutes": 90, "difficulty": "MEDIUM"},
+        {"name": "Technical Interview", "roundType": "TECHNICAL", "durationMinutes": 60}
+      ],
+      "placementRecord": {
+        "appliedCount": 100,
+        "shortlistedCount": 30,
+        "selectedCount": 10
+      }
+    },
+    {
+      "title": "Software Intern",
+      "employmentType": "INTERNSHIP",
+      "monthlyStipendInr": 25000
+    }
+  ]
+}
+```
+
+- Required: drive title, placement year (1990–2100), at least one role, and each
+  role's title and employment type. Maximum 30 roles per drive and 30 rounds per role.
+- Employment types: FULL_TIME, INTERNSHIP, INTERNSHIP_WITH_PPO, CONTRACT, OTHER.
+- Monetary amounts are INR rupees, not lakhs. CTC and base salary are annual;
+  joining bonus is one-time; stipend is monthly. Omitted/unknown amounts are null,
+  not zero. Base salary cannot exceed total CTC when both values are known.
+- Eligibility can be omitted when unknown. A missing/empty branches list means
+  "not provided", not "all branches automatically eligible". CGPA is on a 10-point scale.
+- Rounds have sequential numbers assigned from request order. Difficulty is
+  optional: EASY, MEDIUM, HARD. Skills/branches are trimmed and deduplicated.
+- The optional role-level statistics record must have all three nonnegative counts,
+  with selected <= shortlisted <= applied. Do not sum these figures across roles
+  to infer unique students when students may have applied to more than one role.
+- Responses include the drive ID and company ID, role IDs and order, and round
+  numbers. PUT is transactional and completely replaces the specified drive's roles
+  with the submitted list. Child IDs may change; they are not external identifiers.
+  No other drive is changed. GET returns an empty array for a company with no drives.
+- Invalid payloads return 400; missing companies/drives or ownership mismatch return 404.
+
+### Local upgrade
+
+Keep V1 unchanged. Start the backend with the normal environment variables and
+Flyway applies `V2__expand_company_schema.sql` to the existing PostgreSQL database.
+The current frontend will continue to use the old API; the multi-step placement form
+will be integrated in a later frontend change.
+
+Run the regression suite from backend with `mvnw.cmd test` on Windows. In addition
+to the original six acceptance tests, the V2 suite checks nested CRUD, legacy data
+compatibility, validation, CSRF, authorization and company ownership. The separate PlacementMigrationTests verifies V2 SQL
+against H2 PostgreSQL compatibility mode; actual PostgreSQL migration should also be verified locally.
