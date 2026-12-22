@@ -129,6 +129,9 @@ export async function apiRequest<T>(
     );
   }
 
+  if (!isJson || body === null) {
+    throw new ApiRequestError(503, "The backend is starting or returned an unexpected response. Please retry shortly.");
+  }
   return body as T;
 }
 
@@ -154,6 +157,9 @@ export async function serverFetchPublic<T>(path: string): Promise<{
         error: errBody?.message || `Backend responded with status ${response.status}.`,
         status: response.status,
       };
+    }
+    if (!response.headers.get("content-type")?.includes("application/json")) {
+      return { data: null, error: "The backend is starting or returned an unexpected response. Please retry shortly.", status: 503 };
     }
     const data = (await response.json()) as T;
     return { data, error: null, status: response.status };
